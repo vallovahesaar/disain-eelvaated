@@ -1,0 +1,42 @@
+# Publishes every active (non-expired) design preview to GitHub Pages.
+# A preview = one GitHub Release in this repo: a zip of the design's HTML pages + "expires: <ISO UTC>" in the notes.
+# Started by the share scripts (workflow_dispatch on main) after a preview is added or removed, and once a day to drop expired previews.
+name: Publish previews
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"   # daily 03:17 UTC (05:17 Tallinn): removes expired previews
+
+permissions:
+  contents: write     # delete expired releases
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages        # one deployment at a time; later runs queue instead of overwriting
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Drop expired previews, unpack active ones
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/build_site.py
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
